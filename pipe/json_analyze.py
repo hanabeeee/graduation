@@ -43,7 +43,7 @@ features = []
 # =====================================
 # JSON一覧取得
 # =====================================
-files = sorted(os.listdir(json_folder))
+files = sorted(file for file in os.listdir(json_folder) if file.endswith(".json"))
 
 print("JSON数:", len(files))
 
@@ -60,55 +60,45 @@ for file in files:
     with open(path, "r") as f:
         data = json.load(f)
 
-    # 人物なし
-    if len(data["people"]) == 0:
-        continue
+    # MediaPipeはフレームのリスト、OpenPoseは1フレームの辞書
+    frames = data if isinstance(data, list) else [data]
 
-    # =====================================
-    # 右手取得
-    # =====================================
-    hand = data["people"][0]["hand_right_keypoints_2d"]
+    for frame in frames:
+        if "landmarks" in frame:
+            # create_json.pyの座標はすでに正規化済み
+            landmarks = frame["landmarks"]
+        else:
+            people = frame.get("people", [])
+            if not people:
+                continue
 
-    # 空データ対策
-    if len(hand) == 0:
-        continue
+            hand = people[0].get("hand_right_keypoints_2d", [])
+            if len(hand) != 21 * 3:
+                continue
 
-    # =====================================
-    # 21点へ変換
-    # 正規化追加
-    # =====================================
-    landmarks = []
+            landmarks = [
+                [hand[i] / width, hand[i + 1] / height]
+                for i in range(0, len(hand), 3)
+            ]
 
-    for i in range(0, len(hand), 3):
+        # 未検出フレームや不完全な手のデータは除外
+        if len(landmarks) != 21:
+            continue
 
-        # 正規化
-        x = hand[i] / width
-        y = hand[i + 1] / height
+        wrist = landmarks[0]
+        index_tip = landmarks[8]
+        middle_tip = landmarks[12]
 
-        landmarks.append([x, y])
+        d1 = distance(wrist, index_tip)
+        d2 = distance(wrist, middle_tip)
+        avg_x = sum(p[0] for p in landmarks) / len(landmarks)
+        avg_y = sum(p[1] for p in landmarks) / len(landmarks)
 
-    # =====================================
-    # 必要点
-    # =====================================
-    wrist = landmarks[0]
-    index_tip = landmarks[8]
-    middle_tip = landmarks[12]
+        features.append([d1, d2, avg_x, avg_y])
 
-    # =====================================
-    # 特徴量
-    # =====================================
-    d1 = distance(wrist, index_tip)
-    d2 = distance(wrist, middle_tip)
-
-    avg_x = sum(p[0] for p in landmarks) / len(landmarks)
-    avg_y = sum(p[1] for p in landmarks) / len(landmarks)
-
-    features.append([
-        d1,
-        d2,
-        avg_x,
-        avg_y
-    ])
+print("解析フレーム数:", len(features))
+if len(features) < 2:
+    raise ValueError("PCAには手を検出したフレームが2件以上必要です")
 
 # =====================================
 # DataFrame

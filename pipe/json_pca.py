@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 import json
 import numpy as np
 import pandas as pd
@@ -9,10 +10,12 @@ from sklearn.preprocessing import StandardScaler
 # ===============================
 # 設定
 # ===============================
-MP_JSON = r"C:\Users\student\Desktop\2026\pipe\json.output\1_1.json"
+# スクリプトの場所を基準にするため、実行ディレクトリに依存しない
+BASE_DIR = Path(__file__).resolve().parent
+MP_JSON = BASE_DIR / "json.output" / "1_1.json"
 
-OUT_CSV = r"C:\Users\student\Desktop\2026\pipe\pca"
-OUT_PNG = r"C:\Users\student\Desktop\2026\pipe\pca"
+OUT_CSV = BASE_DIR / "pca"
+OUT_PNG = BASE_DIR / "pca"
 
 TOPK = 20
 

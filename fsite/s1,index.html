@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>握りやすさ指標 自動計測システム</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body class="bg-gray-100 text-gray-800 font-sans">
+
+    <div class="max-w-4xl mx-auto mt-10 p-6 bg-white rounded-xl shadow-lg">
+
+        <h1 class="text-3xl font-bold text-center text-blue-600 mb-6">
+            握りやすさ指標 自動計測システム
+        </h1>
+
+        <p class="text-center text-gray-500 mb-8">
+            手の画像を撮影またはアップロードすると、
+            AIが自動で「指標A・B・C」を解析します。
+        </p>
+
+        <!-- 撮影方法・ファイル選択 -->
+        <form
+            id="uploadForm"
+            class="flex flex-col items-center gap-5 border-2 border-dashed border-gray-300 p-8 rounded-lg bg-gray-50"
+        >
+
+            <p class="text-sm text-gray-600 font-bold text-center">
+                手と3cmのArUcoマーカーを一緒に写してください。
+                <br>
+                できるだけ真上から撮影してください。
+            </p>
+
+            <!-- カメラ撮影 -->
+            <div class="w-full max-w-sm">
+
+                <label
+                    for="cameraInput"
+                    class="block text-center px-6 py-4 bg-green-600 text-white font-bold rounded-lg cursor-pointer hover:bg-green-700 transition"
+                >
+                    📸 カメラで撮影する
+                </label>
+
+                <input
+                    type="file"
+                    id="cameraInput"
+                    accept="image/*"
+                    capture="environment"
+                    class="hidden"
+                >
+
+            </div>
+
+            <p class="text-gray-400 font-bold">
+                または
+            </p>
+
+            <!-- 保存済みファイルを選択 -->
+            <div class="w-full max-w-sm">
+
+                <label
+                    for="imageInput"
+                    class="block text-center px-6 py-4 bg-blue-600 text-white font-bold rounded-lg cursor-pointer hover:bg-blue-700 transition"
+                >
+                    📁 ファイルを選択する
+                </label>
+
+                <input
+                    type="file"
+                    id="imageInput"
+                    accept="image/*"
+                    class="hidden"
+                >
+
+            </div>
+
+            <!-- 選択したファイル名 -->
+            <p
+                id="selectedFileName"
+                class="text-sm text-gray-600 text-center break-all"
+            >
+                画像が選択されていません
+            </p>
+
+            <!-- 解析ボタン -->
+            <button
+                type="submit"
+                id="submitFileBtn"
+                class="px-8 py-3 bg-indigo-600 text-white font-bold rounded-full hover:bg-indigo-700 transition shadow-md disabled:opacity-50"
+            >
+                🔍 画像を解析する
+            </button>
+
+        </form>
+
+        <!-- エラー表示 -->
+        <div
+            id="validationError"
+            class="hidden mt-6 p-5 bg-red-50 border-2 border-red-300 rounded-lg"
+            role="alert"
+        >
+
+            <h2 class="text-lg font-bold text-red-700 mb-2">
+                ⚠️ この画像では正確に計測できません
+            </h2>
+
+            <p
+                id="validationErrorMessage"
+                class="text-red-700 font-semibold"
+            ></p>
+
+            <p class="text-sm text-gray-600 mt-3">
+                撮影条件を直して、もう一度撮影するか、
+                別の画像を選択してください。
+            </p>
+
+        </div>
+
+        <!-- 解析中 -->
+        <div
+            id="loading"
+            class="hidden text-center mt-6"
+        >
+            <p class="text-blue-600 font-bold animate-pulse">
+                サーバーで画像を解析中です...
+                しばらくお待ちください。
+            </p>
+        </div>
+
+        <!-- 解析結果 -->
+        <div
+            id="resultArea"
+            class="hidden mt-10"
+        >
+
+            <h2 class="text-2xl font-bold text-center border-b-2 border-gray-200 pb-2 mb-6">
+                解析結果
+            </h2>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+
+                <!-- 解析済み画像 -->
+                <div class="flex justify-center bg-gray-100 p-4 rounded-lg">
+
+                    <img
+                        id="resultImage"
+                        src=""
+                        alt="解析結果画像"
+                        class="max-w-full h-auto rounded-lg shadow"
+                    >
+
+                </div>
+
+                <!-- 計測値 -->
+                <div class="flex flex-col justify-center gap-4">
+
+                    <!-- 指標A -->
+                    <div class="bg-blue-50 p-4 rounded-lg border-l-4 border-blue-500 shadow-sm">
+
+                        <p class="text-sm text-gray-500 font-bold">
+                            指標 A
+                        </p>
+
+                        <p class="text-2xl font-extrabold text-blue-700">
+                            中指の長さ:
+                            <span id="valA">--</span> cm
+                        </p>
+
+                    </div>
+
+                    <!-- 指標B -->
+                    <div class="bg-green-50 p-4 rounded-lg border-l-4 border-green-500 shadow-sm">
+
+                        <p class="text-sm text-gray-500 font-bold">
+                            指標 B
+                        </p>
+
+                        <p class="text-2xl font-extrabold text-green-700">
+                            手のひらの長さ:
+                            <span id="valB">--</span> cm
+                        </p>
+
+                    </div>
+
+                    <!-- 指標C -->
+                    <div class="bg-yellow-50 p-4 rounded-lg border-l-4 border-yellow-500 shadow-sm">
+
+                        <p class="text-sm text-gray-500 font-bold">
+                            指標 C
+                        </p>
+
+                        <p class="text-2xl font-extrabold text-yellow-700">
+                            手の横幅:
+                            <span id="valC">--</span> cm
+                        </p>
+
+                    </div>
+
+                </div>
+
+                <!-- 再解析 -->
+                <div class="col-span-1 md:col-span-2 text-center mt-4">
+
+                    <button
+                        type="button"
+                        id="retryBtn"
+                        class="px-6 py-2 bg-gray-600 text-white font-bold rounded-full hover:bg-gray-700 transition"
+                    >
+                        もう一度やり直す
+                    </button>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <script>
+
+        // ======================================
+        // 要素の取得
+        // ======================================
+
+        const form = document.getElementById("uploadForm");
+
+        const cameraInput = document.getElementById("cameraInput");
+        const imageInput = document.getElementById("imageInput");
+
+        const selectedFileName = document.getElementById("selectedFileName");
+
+        const submitFileBtn = document.getElementById("submitFileBtn");
+
+        const loading = document.getElementById("loading");
+
+        const resultArea = document.getElementById("resultArea");
+
+        const validationError = document.getElementById("validationError");
+
+        const validationErrorMessage =
+            document.getElementById("validationErrorMessage");
+
+        const retryBtn = document.getElementById("retryBtn");
+
+
+        // ======================================
+        // エラー表示
+        // ======================================
+
+        function showError(message) {
+
+            validationErrorMessage.textContent = message;
+
+            validationError.classList.remove("hidden");
+
+            resultArea.classList.add("hidden");
+
+        }
+
+
+        // ======================================
+        // カメラで撮影した場合
+        // ======================================
+
+        cameraInput.addEventListener("change", () => {
+
+            if (cameraInput.files.length > 0) {
+
+                // 保存済みファイルの選択を解除
+                imageInput.value = "";
+
+                selectedFileName.textContent =
+                    "撮影した画像: " + cameraInput.files[0].name;
+
+                validationError.classList.add("hidden");
+
+            }
+
+        });
+
+
+        // ======================================
+        // 保存済みファイルを選択した場合
+        // ======================================
+
+        imageInput.addEventListener("change", () => {
+
+            if (imageInput.files.length > 0) {
+
+                // カメラ撮影の選択を解除
+                cameraInput.value = "";
+
+                selectedFileName.textContent =
+                    "選択した画像: " + imageInput.files[0].name;
+
+                validationError.classList.add("hidden");
+
+            }
+
+        });
+
+
+        // ======================================
+        // 画像解析
+        // ======================================
+
+        form.addEventListener("submit", async (event) => {
+
+            event.preventDefault();
+
+            // カメラ撮影またはファイル選択の画像
+            const file =
+                cameraInput.files[0] ||
+                imageInput.files[0];
+
+            if (!file) {
+
+                showError(
+                    "画像が選択されていません。カメラで撮影するか、ファイルを選択してください。"
+                );
+
+                return;
+            }
+
+            // 前回の結果を消す
+            validationError.classList.add("hidden");
+
+            resultArea.classList.add("hidden");
+
+            loading.classList.remove("hidden");
+
+            submitFileBtn.disabled = true;
+
+
+            // 送信データ
+            const formData = new FormData();
+
+            formData.append("file", file);
+
+
+            try {
+
+                // Flaskサーバーへ送信
+                const response = await fetch(
+                    "http://10.1.100.3:5001/analyze",
+                    {
+                        method: "POST",
+                        body: formData
+                    }
+                );
+
+                const data = await response.json();
+
+
+                // ======================================
+                // 計測できない画像
+                // ======================================
+
+                if (!response.ok || data.error) {
+
+                    showError(
+                        data.error ||
+                        "画像を解析できませんでした。別の画像でお試しください。"
+                    );
+
+                    return;
+                }
+
+
+                // ======================================
+                // 計測成功
+                // ======================================
+
+                document.getElementById("valA").textContent =
+                    data.A_area_cm2 ?? "--";
+
+                document.getElementById("valB").textContent =
+                    data.B_width_cm ?? "--";
+
+                document.getElementById("valC").textContent =
+                    data.C_grip_cm ?? "--";
+
+                document.getElementById("resultImage").src =
+                    data.processed_image_base64;
+
+                resultArea.classList.remove("hidden");
+
+
+            } catch (error) {
+
+                console.error(error);
+
+                showError(
+                    "解析サーバーに接続できませんでした。MacのFlaskサーバー、Wi-Fi、IPアドレスを確認してください。"
+                );
+
+            } finally {
+
+                loading.classList.add("hidden");
+
+                submitFileBtn.disabled = false;
+
+            }
+
+        });
+
+
+        // ======================================
+        // もう一度やり直す
+        // ======================================
+
+        retryBtn.addEventListener("click", () => {
+
+            cameraInput.value = "";
+
+            imageInput.value = "";
+
+            selectedFileName.textContent =
+                "画像が選択されていません";
+
+            validationError.classList.add("hidden");
+
+            resultArea.classList.add("hidden");
+
+            document.getElementById("resultImage").src = "";
+
+            document.getElementById("valA").textContent = "--";
+
+            document.getElementById("valB").textContent = "--";
+
+            document.getElementById("valC").textContent = "--";
+
+            window.scrollTo({
+                top: 0,
+                behavior: "smooth"
+            });
+
+        });
+
+    </script>
+
+</body>
+</html>
+
+##python3 -m http.server 8000
+
+##http://10.1.100.3:8000/s1,index.html

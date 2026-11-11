@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>握りやすさ指標 自動計測システム</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 text-gray-800 font-sans">
+
+    <div class="max-w-4xl mx-auto mt-10 p-6 bg-white rounded-xl shadow-lg">
+        <h1 class="text-3xl font-bold text-center text-blue-600 mb-6">握りやすさ指標 自動計測システム</h1>
+        <p class="text-center text-gray-500 mb-8">手の画像を撮影またはアップロードすると、AIが自動で「指標A・B・C」を解析します。</p>
+
+        <!-- 撮影モード切り替えボタン -->
+        <div class="flex justify-center gap-4 mb-6" id="modeButtons">
+            <button type="button" id="startCameraBtn" class="px-6 py-3 bg-green-600 text-white font-bold rounded-full hover:bg-green-700 transition shadow-md">
+                📸 カメラを起動して撮る
+            </button>
+        </div>
+
+        <!-- カメラ撮影エリア（最初は隠れている） -->
+        <div id="cameraArea" class="hidden flex flex-col items-center gap-4 border-2 border-dashed border-blue-300 p-4 rounded-lg bg-blue-50 relative">
+            <p class="text-sm text-red-600 font-bold mb-2">赤い枠線の中にアルコマーカーが入るように合わせてください</p>
+            
+            <div class="relative w-full max-w-md">
+                <!-- カメラ映像 -->
+                <video id="video" class="w-full h-auto rounded-lg shadow-md bg-black" autoplay playsinline></video>
+                
+                <!-- アルコマーカー用の目印枠（左上に配置） -->
+                <div class="absolute top-4 left-4 w-20 h-20 border-4 border-red-500 border-dashed bg-white bg-opacity-30 flex items-center justify-center pointer-events-none">
+                    <span class="text-red-600 font-bold text-xs bg-white px-1 rounded shadow">マーカー</span>
+                </div>
+            </div>
+
+            <div class="flex gap-4 w-full max-w-md mt-2">
+                <button type="button" id="captureBtn" class="flex-1 px-6 py-3 bg-red-500 text-white font-bold rounded-full hover:bg-red-600 transition shadow-md text-lg">
+                    🔴 撮影する
+                </button>
+                <button type="button" id="cancelCameraBtn" class="px-4 py-3 bg-gray-400 text-white font-bold rounded-full hover:bg-gray-500 transition shadow-md">
+                    キャンセル
+                </button>
+            </div>
+            
+            <!-- 画像データ変換用の隠しキャンバス -->
+            <canvas id="canvas" class="hidden"></canvas>
+        </div>
+
+        <!-- ファイルアップロード用（カメラを使わない場合用） -->
+        <form id="uploadForm" class="flex flex-col items-center gap-4 border-2 border-dashed border-gray-300 p-8 rounded-lg bg-gray-50">
+            <p class="text-sm text-gray-500 font-bold">または、すでに撮影した写真を使う</p>
+            <input type="file" id="imageInput" accept="image/*" class="block w-full max-w-sm text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer">
+            <button type="submit" id="submitFileBtn" class="px-6 py-2 bg-blue-600 text-white font-bold rounded-full hover:bg-blue-700 transition">
+                画像を解析する
+            </button>
+        </form>
+
+        <div id="loading" class="hidden text-center mt-6">
+            <p class="text-blue-600 font-bold animate-pulse">サーバーで画像を解析中です... しばらくお待ちください。</p>
+        </div>
+
+        <div id="resultArea" class="hidden mt-10">
+            <h2 class="text-2xl font-bold text-center border-b-2 border-gray-200 pb-2 mb-6">解析結果</h2>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div class="flex justify-center bg-gray-100 p-4 rounded-lg">
+                    <img id="resultImage" src="" alt="解析結果画像" class="max-w-full h-auto rounded-lg shadow">
+                </div>
+
+                <div class="flex flex-col justify-center gap-4">
+                    <div class="bg-blue-50 p-4 rounded-lg border-l-4 border-blue-500 shadow-sm">
+                        <p class="text-sm text-gray-500 font-bold">指標 A</p>
+                        <p class="text-2xl font-extrabold text-blue-700">中指の長さ: <span id="valA">--</span> cm</p>
+                    </div>
+                    
+                    <div class="bg-green-50 p-4 rounded-lg border-l-4 border-green-500 shadow-sm">
+                        <p class="text-sm text-gray-500 font-bold">指標 B</p>
+                        <p class="text-2xl font-extrabold text-green-700">手のひらの長さ: <span id="valB">--</span> cm</p>
+                    </div>
+
+                    <div class="bg-yellow-50 p-4 rounded-lg border-l-4 border-yellow-500 shadow-sm">
+                        <p class="text-sm text-gray-500 font-bold">指標 C</p>
+                        <p class="text-2xl font-extrabold text-yellow-700">手の横幅: <span id="valC">--</span> cm</p>
+                    </div>
+                </div>
+                
+                <div class="col-span-1 md:col-span-2 text-center mt-4">
+                    <button type="button" onclick="location.reload()" class="px-6 py-2 bg-gray-600 text-white font-bold rounded-full hover:bg-gray-700 transition">
+                        もう一度やり直す
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById('uploadForm');
+        const loading = document.getElementById('loading');
+        const resultArea = document.getElementById('resultArea');
+        const cameraArea = document.getElementById('cameraArea');
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        
+        let stream = null;
+
+        // 1. カメラを起動する処理
+        document.getElementById('startCameraBtn').addEventListener('click', async () => {
+            try {
+                // 背面カメラ（スマホの場合）を優先して起動
+                stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { facingMode: 'environment' } 
+                });
+                video.srcObject = stream;
+                
+                // 画面を切り替え
+                document.getElementById('uploadForm').classList.add('hidden');
+                document.getElementById('modeButtons').classList.add('hidden');
+                cameraArea.classList.remove('hidden');
+            } catch (err) {
+                alert("カメラの起動に失敗しました。スマホの設定でブラウザのカメラアクセスを「許可」してください。");
+                console.error(err);
+            }
+        });
+
+        // 2. カメラをキャンセルする処理
+        document.getElementById('cancelCameraBtn').addEventListener('click', () => {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                video.srcObject = null;
+            }
+            cameraArea.classList.add('hidden');
+            document.getElementById('modeButtons').classList.remove('hidden');
+            document.getElementById('uploadForm').classList.remove('hidden');
+        });
+
+        // 3. 写真を撮影して解析サーバーへ送る処理
+        document.getElementById('captureBtn').addEventListener('click', () => {
+            // カメラの解像度に合わせてCanvasを設定
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const ctx = canvas.getContext('2d');
+            
+            // 現在の映像を画像として書き出す
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            
+            // カメラを停止
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                video.srcObject = null;
+            }
+            cameraArea.classList.add('hidden');
+            
+            // 画像データに変換して送信
+            canvas.toBlob((blob) => {
+                const file = new File([blob], "capture.jpg", { type: "image/jpeg" });
+                sendImageToAnalyze(file);
+            }, 'image/jpeg', 0.9);
+        });
+
+        // 4. 既存のファイル選択から送る処理
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const fileInput = document.getElementById('imageInput');
+            if (fileInput.files.length === 0) {
+                alert('画像を選択してください！');
+                return;
+            }
+            sendImageToAnalyze(fileInput.files[0]);
+        });
+
+        // 5. サーバーへ送信する共通処理
+        async function sendImageToAnalyze(imageFile) {
+            const formData = new FormData();
+            formData.append('file', imageFile);
+
+            loading.classList.remove('hidden');
+            resultArea.classList.add('hidden');
+            document.getElementById('uploadForm').classList.add('hidden');
+            document.getElementById('modeButtons').classList.add('hidden');
+
+            try {
+                // ★注意: IPアドレスは環境に合わせて変更してください (現在: 192.168.0.129:5001)
+                const response = await fetch('http://192.168.0.129:5001/analyze', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (!response.ok || data.error) {
+                    alert('解析エラー: ' + (data.error || '不明なエラー'));
+                    location.reload(); 
+                    return;
+                }
+
+                // Pythonから返ってきた数値を画面に入れる
+                document.getElementById('valA').innerText = data.A_area_cm2 || data['A(cm)'] || "--";
+                document.getElementById('valB').innerText = data.B_width_cm || data['B(cm)'] || "--";
+                document.getElementById('valC').innerText = data.C_grip_cm || data['C(cm)'] || "--";
+                document.getElementById('resultImage').src = data.processed_image_base64;
+
+                loading.classList.add('hidden');
+                resultArea.classList.remove('hidden');
+
+            } catch (error) {
+                console.error(error);
+                alert('通信に失敗しました。Flaskサーバーが起動しているか確認してください。');
+                loading.classList.add('hidden');
+                document.getElementById('modeButtons').classList.remove('hidden');
+            }
+        }
+    </script>
+</body>
+</html>
+
+##python3 -m http.server 8000（ローカルサーバー起動コマンド）
+
+##http://192.168.0.129:8000/fsite/s,index.html(スマホ)

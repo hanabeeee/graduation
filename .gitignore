@@ -10,5 +10,5 @@ __pycache__/
 *.jpg
 *.Mov
 *.pdf
-
+*.db
 kitahiroshima-react/
