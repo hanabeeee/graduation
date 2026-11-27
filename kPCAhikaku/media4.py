@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt
 # JSONファイル読み込み
 # =========================
 
-json_path = "/Users/hanabi/study/ゼミ/自学習/pipe/json.output/2026_2.json"
+json_path = "/Users/hanabi/study/ゼミ/自学習/pipe/json.output/1_3.json"
 save_path = "/Users/hanabi/study/ゼミ/自学習/kPCAhikaku"
 
 base_name = os.path.splitext(os.path.basename(json_path))[0]
